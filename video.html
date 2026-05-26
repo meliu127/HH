@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Catálogo Pro - Animación Dinámica 3D</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/color-thief/2.3.0/color-thief.umd.js"></script>
+  <style>
+    body{
+      background:#000;
+      min-height:100vh;
+      display:flex;
+      flex-direction: column;
+      justify-content:center;
+      align-items:center;
+      overflow:hidden;
+      perspective: 1000px;
+    }
+    .anuncio-canvas{
+      width:360px;
+      height:640px;
+      border-radius:20px;
+      overflow:hidden;
+      position:relative;
+      transition:background 0.5s ease;
+      box-shadow:0 30px 60px rgba(0,0,0,.8);
+    }
+    .capa-fondo-dinamica {
+      position: absolute;
+      inset: -50px;
+      z-index: 0;
+      transition: transform 0.5s ease-out;
+    }
+    .overlay-gradiente{
+      position:absolute;
+      inset:0;
+      background:linear-gradient(
+        to bottom,
+        rgba(0,0,0,.1) 0%,
+        rgba(0,0,0,0) 40%,
+        rgba(0,0,0,.7) 100%
+      );
+      z-index:1;
+    }
+    .contenido-publicidad{
+      position:relative;
+      z-index:2;
+      height:100%;
+      display:flex;
+      flex-direction:column;
+      justify-content:space-between;
+      padding:40px 30px;
+    }
+    .contenedor-fijo-img{
+      height:350px;
+      display:flex;
+      justify-content:center;
+      align-items:center;
+      width:100%;
+      position: relative;
+      perspective: 800px;
+    }
+
+    /* Animación idle: zoom suave mientras está en pantalla */
+    @keyframes perfumeZoomIdle {
+      0%   { transform: scale(1); }
+      50%  { transform: scale(1.08); }
+      100% { transform: scale(1); }
+    }
+
+    /* Salida: se va deslizando hacia la izquierda */
+    @keyframes perfumeSalida {
+      0%   { transform: scale(1.08); opacity: 1; }
+      100% { transform: translateX(-120%) scale(0.9); opacity: 0; }
+    }
+
+    /* Entrada: viene deslizando desde la derecha */
+    @keyframes perfumeEntrada {
+      0%   { transform: translateX(120%) scale(0.9); opacity: 0; }
+      100% { transform: translateX(0%)   scale(1);   opacity: 1; }
+    }
+
+    .perfume-img{
+      max-width:85%;
+      max-height:90%;
+      object-fit:contain;
+      filter:drop-shadow(0 20px 40px rgba(0,0,0,.7));
+      animation: perfumeZoomIdle 4s infinite ease-in-out;
+      will-change: transform, opacity;
+    }
+
+    .perfume-img.saliendo {
+      animation: perfumeSalida 0.5s ease-in forwards;
+    }
+
+    .perfume-img.entrando {
+      animation: perfumeEntrada 0.5s ease-out forwards;
+    }
+    @keyframes entrarTexto {
+      0%   { opacity: 0; transform: translateY(15px); }
+      100% { opacity: 1; transform: translateY(0); }
+    }
+    .animar-entrada-texto {
+      animation: entrarTexto 0.4s ease-out forwards;
+    }
+    .panel-controles {
+      margin-top: 20px;
+      z-index: 10;
+      width: 360px;
+    }
+  </style>
+</head>
+<body>
+
+<div id="fondo-dinamico" class="anuncio-canvas">
+  <div id="p-capa-fondo" class="capa-fondo-dinamica"></div>
+  <div class="overlay-gradiente"></div>
+  <div class="contenido-publicidad text-white text-center">
+    <div id="bloque-arriba">
+      <span id="p-categoria" class="badge rounded-pill bg-white text-dark px-3 py-2 fw-bold text-uppercase tracking-wider animar-entrada-texto">
+        Fragancia
+      </span>
+    </div>
+    <div class="contenedor-fijo-img">
+      <img id="p-imagen" crossorigin="anonymous" src="" class="img-fluid perfume-img">
+    </div>
+    <div id="bloque-abajo" class="text-start">
+      <p id="p-marca" class="text-uppercase m-0 fw-light animar-entrada-texto" style="font-size:.85rem;letter-spacing:4px; transition-delay: 0.1s;">Marca</p>
+      <h1 id="p-nombre" class="fw-bold lh-1 mb-2 animar-entrada-texto" style="font-size:2.2rem; transition-delay: 0.2s;">Nombre</h1>
+      <p id="p-precio" class="fs-2 fw-semibold m-0 text-warning animar-entrada-texto" style="transition-delay: 0.3s;">L 0.00</p>
+    </div>
+  </div>
+</div>
+
+<div class="panel-controles text-center">
+  <button id="btn-captura" class="btn btn-outline-light rounded-pill w-100 py-2 fw-bold">
+    🔴 Grabar Catálogo HQ (7 min)
+  </button>
+</div>
+
+<script>
+const datosPersonalizados = {
+  1: { nombre: "Lapidus Pour Homme (100 ml)", precio: 0, marca: "Ted Lapidus", categoria: "Amaderado / Ambarado", img: "salida/img1.png" },
+  2: { nombre: "Agua Brava (100 ml)", precio: 0, marca: "Antonio Puig", categoria: "Chipre / Amaderado", img: "salida/img2.png" },
+  3: { nombre: "Copper Black (100 ml)", precio: 0, marca: "Kenneth Cole", categoria: "Amaderado / Especiado", img: "salida/img3.png" },
+  4: { nombre: "Pour Homme", precio: 0, marca: "Dolce & Gabbana", categoria: "Aromático / Fougère", img: "salida/img4.png" },
+  5: { nombre: "Obsession Night for Men (125 ml)", precio: 0, marca: "Calvin Klein", categoria: "Oriental / Amaderado", img: "salida/img5.png" },
+  6: { nombre: "Mankind (100 ml)", precio: 0, marca: "Kenneth Cole", categoria: "Amaderado / Aromático", img: "salida/img6.png" },
+  7: { nombre: "Drakkar Intense (100 ml)", precio: 0, marca: "Guy Laroche", categoria: "Aromático / Fougère", img: "salida/img7.png" },
+  8: { nombre: "Boss In Motion (100 ml)", precio: 0, marca: "Hugo Boss", categoria: "Oriental / Especiado", img: "salida/img8.png" },
+  9: { nombre: "Calvin Klein Man (100 ml)", precio: 0, marca: "Calvin Klein", categoria: "Amaderado / Especiado", img: "salida/img9.png" },
+  10: { nombre: "Quorum (100 ml)", precio: 0, marca: "Antonio Puig", categoria: "Cuero / Amaderado", img: "salida/img10.PNG" },
+  11: { nombre: "Drakkar Noir (100 ml)", precio: 0, marca: "Guy Laroche", categoria: "Aromático / Fougère", img: "salida/img11.png" },
+  12: { nombre: "Boss Bottled Night (100 ml)", precio: 0, marca: "Hugo Boss", categoria: "Amaderado / Aromático", img: "salida/img12.png" },
+  13: { nombre: "Azzaro Sport (100 ml)", precio: 0, marca: "Azzaro", categoria: "Amaderado / Cítrico", img: "salida/img13.png" },
+  14: { nombre: "Spirit Millionaire (100 ml)", precio: 0, marca: "Lomani Paris", categoria: "Amaderado / Especiado", img: "salida/img14.png" },
+  15: { nombre: "Obsession for Men (125 ml)", precio: 0, marca: "Calvin Klein", categoria: "Oriental / Ambarado", img: "salida/img15.png" },
+  16: { nombre: "Diesel Zero Plus Masculine (75 ml)", precio: 0, marca: "Diesel", categoria: "Oriental / Amaderado", img: "salida/img16.png" },
+  17: { nombre: "Essew Messi (100 ml)", precio: 0, marca: "Premium Scent", categoria: "Fresco / Cítrico", img: "salida/img17.png" },
+  18: { nombre: "Coach Platinum (100 ml)", precio: 0, marca: "Coach", categoria: "Oriental / Amaderado", img: "salida/img18.png" },
+  19: { nombre: "King of Seduction Absolute (100 ml)", precio: 0, marca: "Banderas", categoria: "Amaderado / Aromático", img: "salida/img19.png" },
+  20: { nombre: "Chic for Men (100 ml)", precio: 0, marca: "Carolina Herrera", categoria: "Amaderado / Especiado", img: "salida/img20.png" },
+  21: { nombre: "Swiss Army Classic Red (100 ml)", precio: 0, marca: "Victorinox", categoria: "Aromático / Fresco", img: "salida/img21.png" },
+  22: { nombre: "Nautica Voyage Heritage (100 ml)", precio: 0, marca: "Nautica", categoria: "Amaderado / Acuático", img: "salida/img22.png" },
+  23: { nombre: "Pour Homme Free Time (100 ml)", precio: 0, marca: "Ferragamo", categoria: "Amaderado / Aromático", img: "salida/img23.png" },
+  24: { nombre: "Chrome (100 ml)", precio: 0, marca: "Azzaro", categoria: "Cítrico / Aromático", img: "salida/img24.png" },
+  25: { nombre: "Hugo Man (100 ml)", precio: 0, marca: "Hugo Boss", categoria: "Aromático / Verde", img: "salida/img25.png" },
+  26: { nombre: "L'Homme Lacoste", precio: 0, marca: "Lacoste", categoria: "Amaderado / Especiado", img: "salida/img26.png" },
+  27: { nombre: "Contradiction for Men (100 ml)", precio: 0, marca: "Calvin Klein", categoria: "Oriental / Amaderado", img: "salida/img27.png" },
+  28: { nombre: "Legend (100 ml)", precio: 0, marca: "Montblanc", categoria: "Aromático / Fougère", img: "salida/img28.png" },
+  29: { nombre: "Colors de Benetton Blue (100 ml)", precio: 0, marca: "Benetton", categoria: "Aromático / Acuático", img: "salida/img29.png" },
+  30: { nombre: "L'Eau d'Issey Pour Homme (125 ml)", precio: 0, marca: "Issey Miyake", categoria: "Amaderado / Acuático", img: "salida/img30.png" },
+  31: { nombre: "Pleasures for Men (100 ml)", precio: 0, marca: "Estée Lauder", categoria: "Aromático / Especiado", img: "salida/img31.png" },
+  32: { nombre: "Givenchy Blue Label (100 ml)", precio: 0, marca: "Givenchy", categoria: "Amaderado / Especiado", img: "salida/img32.png" },
+  33: { nombre: "Gold Rush (100 ml)", precio: 0, marca: "Paris Hilton", categoria: "Oriental / Amaderado", img: "salida/img33.png" },
+  34: { nombre: "Givenchy Pour Homme (100 ml)", precio: 0, marca: "Givenchy", categoria: "Amaderado / Fresco", img: "salida/img34.png" },
+  35: { nombre: "Eternity for Men EDP (100 ml)", precio: 0, marca: "Calvin Klein", categoria: "Aromático / Fougère", img: "salida/img35.png" },
+  36: { nombre: "Boss Number One (100 ml)", precio: 0, marca: "Hugo Boss", categoria: "Aromático / Fougère", img: "salida/img36.png" },
+  37: { nombre: "Eternity for Men EDT", precio: 0, marca: "Calvin Klein", categoria: "Aromático / Fougère", img: "salida/img37.png" },
+  38: { nombre: "Legend Spirit (100 ml)", precio: 0, marca: "Montblanc", categoria: "Amaderado / Aromático", img: "salida/img38.png" },
+  39: { nombre: "Coach for Men (100 ml)", precio: 0, marca: "Coach", categoria: "Amaderado / Aromático", img: "salida/img39.png" },
+  40: { nombre: "Curve Forest Woods (125 ml)", precio: 0, marca: "Liz Claiborne", categoria: "Amaderado / Herbal", img: "salida/img40.png" },
+  41: { nombre: "Nautica Classic (100 ml)", precio: 0, marca: "Nautica", categoria: "Amaderado / Chipre", img: "salida/img41.jpg" },
+  42: { nombre: "Explorer Ultra Blue (100 ml)", precio: 0, marca: "Montblanc", categoria: "Cítrico / Marino", img: "salida/img42.png" },
+  43: { nombre: "Emporio Armani Lui (100 ml)", precio: 0, marca: "Giorgio Armani", categoria: "Cítrico / Amaderado", img: "salida/img43.png" },
+  44: { nombre: "Lacoste Essential (125 ml)", precio: 0, marca: "Lacoste", categoria: "Amaderado / Aromático", img: "salida/img44.png" },
+  45: { nombre: "Polo Sport (125 ml)", precio: 0, marca: "Ralph Lauren", categoria: "Aromático / Verde", img: "salida/img45.png" },
+  46: { nombre: "Dynamic Pulse (100 ml)", precio: 0, marca: "Adidas", categoria: "Cítrico / Fresco", img: "salida/img46.png" },
+  47: { nombre: "Victory League (100 ml)", precio: 0, marca: "Adidas", categoria: "Oriental / Amaderado", img: "salida/img47.png" },
+  48: { nombre: "Pure Game (100 ml)", precio: 0, marca: "Adidas", categoria: "Amaderado / Especiado", img: "salida/img48.png" },
+  49: { nombre: "Champions League Goal (100 ml)", precio: 0, marca: "Adidas", categoria: "Aromático / Fresco", img: "salida/img49.png" },
+  50: { nombre: "Lacoste L.12.12 Blanc (100 ml)", precio: 0, marca: "Lacoste", categoria: "Amaderado / Aromático", img: "salida/img50.png" },
+  51: { nombre: "CK One Essence (100 ml)", precio: 0, marca: "Calvin Klein", categoria: "Cítrico / Unisex", img: "salida/img51.png" },
+  52: { nombre: "Hugo Dark Blue (75 ml)", precio: 0, marca: "Hugo Boss", categoria: "Oriental / Especiado", img: "salida/img52.png" },
+  53: { nombre: "Guess Night (100 ml)", precio: 0, marca: "Guess", categoria: "Amaderado / Especiado", img: "salida/img53.png" },
+  54: { nombre: "Guess Effect Jeans (100 ml)", precio: 0, marca: "Guess", categoria: "Oriental / Fougère", img: "salida/img54.png" },
+  55: { nombre: "Steel (100 ml)", precio: 0, marca: "Victorinox", categoria: "Amaderado / Aromático", img: "salida/img55.png" },
+  56: { nombre: "The Dreamer (100 ml)", precio: 0, marca: "Versace", categoria: "Oriental / Fougère", img: "salida/img56.png" },
+  57: { nombre: "Eternity for Men Aqua (200 ml)", precio: 0, marca: "Calvin Klein", categoria: "Amaderado / Acuático", img: "salida/img57.png" },
+  58: { nombre: "360° Collection Noir (100 ml)", precio: 0, marca: "Perry Ellis", categoria: "Amaderado / Especiado", img: "salida/img58.png" },
+  59: { nombre: "Burberry Touch for Men (100 ml)", precio: 0, marca: "Burberry", categoria: "Almizcle / Amaderado", img: "salida/img59.png" },
+  60: { nombre: "Lacoste Red (125 ml)", precio: 0, marca: "Lacoste", categoria: "Aromático / Fougère", img: "salida/img60.png" },
+  61: { nombre: "Tommy (100 ml)", precio: 0, marca: "Tommy Hilfiger", categoria: "Cítrico / Aromático", img: "salida/img61.png" },
+  62: { nombre: "Urban Hero", precio: 0, marca: "Jimmy Choo", categoria: "Amaderado / Especiado", img: "salida/img62.PNG" },
+  63: { nombre: "Versace Blue Jeans (75 ml)", precio: 0, marca: "Versace", categoria: "Aromático / Fougère", img: "salida/img63.png" },
+  64: { nombre: "Rock (100 ml)", precio: 0, marca: "Victorinox", categoria: "Amaderado / Mineral", img: "salida/img64.jpg" },
+  65: { nombre: "CK One Shock for Him (200 ml)", precio: 0, marca: "Calvin Klein", categoria: "Oriental / Especiado", img: "salida/img65.png" },
+  66: { nombre: "CK IN2U Him (150 ml)", precio: 0, marca: "Calvin Klein", categoria: "Aromático / Fougère", img: "salida/img66.png" },
+  67: { nombre: "Tommy Now (100 ml)", precio: 0, marca: "Tommy Hilfiger", categoria: "Amaderado / Especiado", img: "salida/img67.png" },
+  68: { nombre: "Hugo Man (125 ml)", precio: 0, marca: "Hugo Boss", categoria: "Aromático / Verde", img: "salida/img68.png" },
+  69: { nombre: "Eternity for Men Air (100 ml)", precio: 0, marca: "Calvin Klein", categoria: "Aromático / Fougère", img: "salida/img69.png" },
+  70: { nombre: "Truth for Men (100 ml)", precio: 0, marca: "Calvin Klein", categoria: "Aromático / Fougère", img: "salida/img70.png" },
+  71: { nombre: "Hugo Extreme (75 ml)", precio: 0, marca: "Hugo Boss", categoria: "Aromático / Verde", img: "salida/img71.png" },
+  72: { nombre: "CR7 (100 ml)", precio: 0, marca: "Cristiano Ronaldo", categoria: "Aromático / Fougère", img: "salida/img72.jpg" },
+  73: { nombre: "Azzaro Wanted (100 ml)", precio: 0, marca: "Azzaro", categoria: "Amaderado / Especiado", img: "salida/img73.png" },
+  74: { nombre: "Colors de Benetton Green (100 ml)", precio: 0, marca: "Benetton", categoria: "Amaderado / Aromático", img: "salida/img74.png" },
+  75: { nombre: "Burberry for Men (100 ml)", precio: 0, marca: "Burberry", categoria: "Amaderado / Aromático", img: "salida/img75.png" },
+  76: { nombre: "Curve Sport (125 ml)", precio: 0, marca: "Liz Claiborne", categoria: "Aromático / Fougère", img: "salida/img76.png" },
+  77: { nombre: "Nautica Blue (100 ml)", precio: 0, marca: "Nautica", categoria: "Aromático / Acuático", img: "salida/img77.png" },
+  78: { nombre: "Festival Vibes (100 ml)", precio: 0, marca: "Hollister", categoria: "Aromático / Fougère", img: "salida/img78.png" },
+  79: { nombre: "Acqua Essenziale", precio: 0, marca: "Ferragamo", categoria: "Aromático / Fougère", img: "salida/img79.png" },
+  80: { nombre: "Coach Open Road (100 ml)", precio: 0, marca: "Coach", categoria: "Amaderado / Aromático", img: "salida/img80.png" },
+  81: { nombre: "Euphoria Men (100 ml)", precio: 0, marca: "Calvin Klein", categoria: "Amaderado / Aromático", img: "salida/img81.png" },
+  82: { nombre: "Nautica Blue Sail (100 ml)", precio: 0, marca: "Nautica", categoria: "Aromático / Acuático", img: "salida/img82.png" },
+  83: { nombre: "Guess Dare (100 ml)", precio: 0, marca: "Guess", categoria: "Amaderado / Aromático", img: "salida/img83.png" },
+  84: { nombre: "Nautica Voyage N-83 (100 ml)", precio: 0, marca: "Nautica", categoria: "Aromático / Acuático", img: "salida/img84.png" },
+  85: { nombre: "Guess Uomo Acqua (100 ml)", precio: 0, marca: "Guess", categoria: "Amaderado / Acuático", img: "salida/img85.png" },
+  86: { nombre: "Animale (100 ml)", precio: 0, marca: "Animale", categoria: "Oriental / Amaderado", img: "salida/img86.PNG" },
+  87: { nombre: "Impact Spark (100 ml)", precio: 0, marca: "Tommy Hilfiger", categoria: "Amaderado / Frutal", img: "salida/img87.png" },
+  88: { nombre: "Power of Seduction (100 ml)", precio: 0, marca: "Banderas", categoria: "Aromático / Fougère", img: "salida/img88.png" },
+  89: { nombre: "Guess 1981 Indigo (100 ml)", precio: 0, marca: "Guess", categoria: "Aromático / Fougère", img: "salida/img89.png" },
+  90: { nombre: "Guess 1981", precio: 0, marca: "Guess", categoria: "Amaderado / Almizcle", img: "salida/img90.png" },
+  91: { nombre: "Black Pour Homme (100 ml)", precio: 0, marca: "Ferragamo", categoria: "Amaderado / Aromático", img: "salida/img91.png" },
+  92: { nombre: "Guess Amore Capri (100 ml)", precio: 0, marca: "Guess", categoria: "Cítrico / Amaderado", img: "salida/img92.png" },
+  93: { nombre: "Joop! Homme (125 ml)", precio: 0, marca: "Joop!", categoria: "Oriental / Fogel", img: "salida/img93.png" },
+  94: { nombre: "Coach Blue (100 ml)", precio: 0, marca: "Coach", categoria: "Aromático / Acuático", img: "salida/img94.png" },
+  95: { nombre: "Explorer (100 ml)", precio: 0, marca: "Montblanc", categoria: "Amaderado / Aromático", img: "salida/img95.png" },
+  96: { nombre: "360° Red (100 ml)", precio: 0, marca: "Perry Ellis", categoria: "Oriental / Especiado", img: "salida/img96.png" },
+  97: { nombre: "Perry Ellis 18 (100 ml)", precio: 0, marca: "Perry Ellis", categoria: "Aromático / Fougère", img: "salida/img97.png" },
+  98: { nombre: "Mercedes-Benz for Men (120 ml)", precio: 0, marca: "Mercedes-Benz", categoria: "Fresco / Herbal", img: "salida/img98.png" },
+  99: { nombre: "Guess Seductive Homme Noir (100 ml)", precio: 0, marca: "Guess", categoria: "Oriental / Fougère", img: "salida/img99.png" },
+  100: { nombre: "Guess 1981 Los Angeles (100 ml)", precio: 0, marca: "Guess", categoria: "Oriental / Fougère", img: "salida/img100.png" },
+  101: { nombre: "Chill de Liz Claiborne Spray (125 ml)", precio: 0, marca: "Curve", categoria: "Aromático / Especiado", img: "salida/img101.png" },
+  102: { nombre: "Guess Iconic (100 ml)", precio: 0, marca: "Guess", categoria: "Oriental / Amaderado", img: "salida/img102.png" },
+  103: { nombre: "Tribe Intense (90 ml)", precio: 0, marca: "Benetton", categoria: "Amaderado / Aromático", img: "salida/img103.png" },
+  104: { nombre: "Cool Water (125 ml)", precio: 0, marca: "Davidoff", categoria: "Aromático / Acuático", img: "salida/img104.png" },
+  105: { nombre: "Guess Uomo (100 ml)", precio: 0, marca: "Guess", categoria: "Oriental / Fougère", img: "salida/img105.png" },
+  106: { nombre: "Lacoste L.12.12 Blanc EDP (100 ml)", precio: 0, marca: "Lacoste", categoria: "Amaderado / Aromático", img: "salida/img106.PNG" },
+  107: { nombre: "L'Eau d'Issey Sport (100 ml)", precio: 0, marca: "Issey Miyake", categoria: "Amaderado / Aromático", img: "salida/img107.png" },
+  108: { nombre: "Curve Liz Spray for Men (125 ml)", precio: 0, marca: "Curve", categoria: "Aromático / Fougère", img: "salida/img108.png" },
+  110: { nombre: "Chrome Legend (125 ml)", precio: 0, marca: "Azzaro", categoria: "Aromático / Frutal", img: "salida/img110.PNG" },
+  111: { nombre: "Kenneth Cole Blue (100 ml)", precio: 0, marca: "Kenneth Cole", categoria: "Amaderado / Aromático", img: "salida/img111.png" },
+  112: { nombre: "Vince Camuto Riviera (100 ml)", precio: 0, marca: "Vince Camuto", categoria: "Aromático / Fougère", img: "salida/img112.png" },
+  113: { nombre: "Pur Crush Cologne Spray (125 ml)", precio: 0, marca: "Curve", categoria: "Fresco / Cítrico", img: "salida/img113.png" },
+  114: { nombre: "Halloween Man (125 ml)", precio: 0, marca: "Jesus Del Pozo", categoria: "Oriental / Amaderado", img: "salida/img114.png" },
+  115: { nombre: "Legend EDP (100 ml)", precio: 0, marca: "Montblanc", categoria: "Aromático / Fougère", img: "salida/img115.png" },
+  116: { nombre: "Paris Hilton N3W (100 ml)", precio: 0, marca: "Paris Hilton", categoria: "Aromático / Fresco", img: "salida/img116.png" },
+  117: { nombre: "Tribe We Are (90 ml)", precio: 0, marca: "Benetton", categoria: "Amaderado / Aromático", img: "salida/img117.jpg" },
+  118: { nombre: "Subtil Pour Homme (100 ml)", precio: 0, marca: "Ferragamo", categoria: "Amaderado / Especiado", img: "salida/img118.png" },
+  119: { nombre: "Perry Ellis Aqua Extreme (100 ml)", precio: 0, marca: "Perry Ellis", categoria: "Aromático / Acuático", img: "salida/img119.png" },
+  120: { nombre: "Mercedes-Benz Intense (100 ml)", precio: 0, marca: "Mercedes-Benz", categoria: "Amaderado / Especiado", img: "salida/img120.png" },
+  121: { nombre: "Montblanc Legend Red (100 ml)", precio: 0, marca: "Montblanc", categoria: "Amaderado / Frutal", img: "salida/img121.png" },
+  122: { nombre: "360° Very Blue (100 ml)", precio: 0, marca: "Perry Ellis", categoria: "Aromático / Fougère", img: "salida/img122.png" },
+  123: { nombre: "Curve Wat Cologne Spray (125 ml)", precio: 0, marca: "Liz Claiborne", categoria: "Aromático / Fresco", img: "salida/img123.png" },
+  124: { nombre: "360° White (100 ml)", precio: 0, marca: "Perry Ellis", categoria: "Oriental / Especiado", img: "salida/img124.png" },
+  125: { nombre: "Perry Ellis 360° (100 ml)", precio: 0, marca: "Perry Ellis", categoria: "Aromático / Fougère", img: "salida/img125.png" },
+  126: { nombre: "Halloween Man Beware (125 ml)", precio: 0, marca: "Jesus Del Pozo", categoria: "Oriental / Amaderado", img: "salida/img126.png" },
+  127: { nombre: "Guess Man Forever (75 ml)", precio: 0, marca: "Guess", categoria: "Amaderado / Aromático", img: "salida/img127.png" },
+  128: { nombre: "Guess Man (75 ml)", precio: 0, marca: "Guess", categoria: "Cítrico / Aromático", img: "salida/img128.png" },
+  129: { nombre: "Guess Amore Portofino (100 ml)", precio: 0, marca: "Guess", categoria: "Amaderado / Aromático", img: "salida/img129.png" },
+  130: { nombre: "CK Be (200 ml)", precio: 0, marca: "Calvin Klein", categoria: "Almizcle / Unisex", img: "salida/img130.png" },
+  131: { nombre: "Guess Seductive Red (100 ml)", precio: 0, marca: "Guess", categoria: "Oriental / Amaderado", img: "salida/img131.PNG" }
+};
+
+const perfumes = [];
+for(let i = 1; i <= 132; i++){
+  if(datosPersonalizados[i]){
+    perfumes.push({
+      numero: i,
+      nombre: datosPersonalizados[i].nombre,
+      marca: datosPersonalizados[i].marca,
+      precio: datosPersonalizados[i].precio,
+      categoria: datosPersonalizados[i].categoria,
+      imagenUrl: datosPersonalizados[i].img
+    });
+  }
+}
+
+let index = 0;
+const colorThief = new ColorThief();
+const img = document.getElementById("p-imagen");
+const fondo = document.getElementById("fondo-dinamico");
+const bArriba = document.getElementById("bloque-arriba");
+const bAbajo = document.getElementById("bloque-abajo");
+const capaFondo = document.getElementById("p-capa-fondo");
+
+function cambiarAnuncio(){
+  const perfume = perfumes[index];
+
+  // 1. Animación de SALIDA del perfume actual
+  img.classList.remove("entrando");
+  img.classList.add("saliendo");
+
+  // 2. Mientras sale, actualizamos textos
+  bArriba.classList.remove("animar-entrada-texto");
+  bAbajo.classList.remove("animar-entrada-texto");
+  void bArriba.offsetWidth;
+
+  document.getElementById("p-categoria").innerText = perfume.categoria || "Fragancia";
+  document.getElementById("p-marca").innerText = perfume.marca;
+  document.getElementById("p-nombre").innerText = perfume.nombre;
+
+  const precioElemento = document.getElementById("p-precio");
+  if(perfume.precio === 0) {
+    precioElemento.innerText = "¡Consúltanos!";
+    precioElemento.className = "fs-3 fw-bold m-0 text-info";
+  } else {
+    precioElemento.innerText = `L ${perfume.precio.toLocaleString('en-US', {minimumFractionDigits: 2})}`;
+    precioElemento.className = "fs-2 fw-semibold m-0 text-warning";
+  }
+
+  bArriba.classList.add("animar-entrada-texto");
+  bAbajo.classList.add("animar-entrada-texto");
+
+  // 3. Después de la salida, cargamos imagen nueva y la hacemos entrar
+  setTimeout(() => {
+    img.src = perfume.imagenUrl;
+    img.classList.remove("saliendo");
+    img.classList.add("entrando");
+
+    // 4. Al terminar la entrada, vuelve al idle de zoom
+    setTimeout(() => {
+      img.classList.remove("entrando");
+      // la clase base .perfume-img ya tiene el zoom idle
+    }, 500);
+  }, 450);
+
+  // Paralaje del fondo
+  let moveX = (index % 2 === 0 ? 15 : -15);
+  let moveY = (index % perfumes.length > perfumes.length / 2 ? 10 : -10);
+  capaFondo.style.transform = `translate(${moveX}px, ${moveY}px)`;
+
+  index = (index + 1) % perfumes.length;
+}
+
+img.addEventListener("error", () => {
+  img.src = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='1' height='1'></svg>";
+});
+
+img.addEventListener("load", () => {
+  try{
+    const color = colorThief.getColor(img);
+    capaFondo.style.background = `linear-gradient(135deg, rgb(${color[0]},${color[1]},${color[2]}) 0%, #000 100%)`;
+  } catch(e){
+    const r = Math.floor(Math.random()*255);
+    const g = Math.floor(Math.random()*255);
+    const b = Math.floor(Math.random()*255);
+    capaFondo.style.background = `linear-gradient(135deg, rgb(${r},${g},${b}) 0%, #000 100%)`;
+  }
+});
+
+cambiarAnuncio();
+setInterval(cambiarAnuncio, 3200);
+
+// =========================================================================
+//   MOTOR DE GRABACIÓN — captureStream nativo (sin html2canvas)
+// =========================================================================
+let mediaRecorder;
+let chunks = [];
+let grabacionActiva = false;
+let intervaloReloj;
+let segundosTranscurridos = 0;
+const limiteTiempo = 420;
+
+const btnCaptura = document.getElementById("btn-captura");
+
+function detenerGrabacionManual() {
+  if (!grabacionActiva) return;
+  grabacionActiva = false;
+  clearInterval(intervaloReloj);
+  document.querySelector(".panel-controles").style.display = "block";
+  btnCaptura.className = "btn btn-outline-light rounded-pill w-100 py-2 fw-bold";
+  btnCaptura.innerText = "🔴 Grabar Catálogo HQ (7 min)";
+  mediaRecorder.stop();
+}
+
+btnCaptura.addEventListener("click", async () => {
+  if (grabacionActiva) {
+    detenerGrabacionManual();
+    return;
+  }
+
+  // Pedimos permiso para capturar la pestaña completa
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getDisplayMedia({
+      video: {
+        frameRate: 30,
+        width: { ideal: 1920 },
+        height: { ideal: 1080 }
+      },
+      audio: false,
+      preferCurrentTab: true  // Chrome 109+ captura la pestaña actual directamente
+    });
+  } catch(e) {
+    alert("Permiso de captura denegado. Debes seleccionar esta pestaña cuando el navegador lo pida.");
+    return;
+  }
+
+  // Reiniciamos desde el primer perfume
+  index = 0;
+  cambiarAnuncio();
+
+  segundosTranscurridos = 0;
+  chunks = [];
+  grabacionActiva = true;
+
+  document.querySelector(".panel-controles").style.display = "none";
+
+  intervaloReloj = setInterval(() => {
+    segundosTranscurridos++;
+    btnCaptura.innerText = `⏹️ Detener (${segundosTranscurridos}s / 420s)`;
+    if (segundosTranscurridos >= limiteTiempo) detenerGrabacionManual();
+  }, 1000);
+
+  // Elegimos el mejor codec disponible
+  const mimeType = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']
+    .find(m => MediaRecorder.isTypeSupported(m)) || 'video/webm';
+
+  mediaRecorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 8_000_000 });
+
+  mediaRecorder.ondataavailable = (e) => {
+    if (e.data.size > 0) chunks.push(e.data);
+  };
+
+  mediaRecorder.onstop = () => {
+    // Detenemos todas las pistas del stream
+    stream.getTracks().forEach(t => t.stop());
+
+    const blob = new Blob(chunks, { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "catalogo_animado_7min.webm";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  };
+
+  // El stream se corta si el usuario cierra el selector
+  stream.getVideoTracks()[0].addEventListener("ended", detenerGrabacionManual);
+
+  mediaRecorder.start(1000); // guarda chunks cada 1s para no perder nada
+});
+</script>
+
+</body>
+</html>
